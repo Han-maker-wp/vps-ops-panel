@@ -1,0 +1,26 @@
+# Runtime data, secrets & local state
+.env
+.env.local
+*.env
+data/
+ssh/
+local-data/
+*.db
+*.db-shm
+*.db-wal
+*.key
+*.pem
+id_ed25519*
+known_hosts*
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

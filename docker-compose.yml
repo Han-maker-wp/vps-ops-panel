@@ -1,0 +1,32 @@
+services:
+  vps-ops-panel:
+    build:
+      context: .
+      args:
+        # 设为 0 可跳过 mihomo 下载（纯主机监控 + WebSSH 场景无需代理测速）
+        INSTALL_MIHOMO: "1"
+    container_name: vps-ops-panel
+    restart: unless-stopped
+    ports:
+      - "${MONITOR_HTTP_PORT:-8080}:8080"
+      # 若启用 HTTPS，取消下面注释并挂载证书目录
+      # - "${MONITOR_HTTPS_PORT:-8443}:8443"
+    environment:
+      MONITOR_HTTP_PORT: "8080"
+      # 留空则在首次启动时自动生成随机超级管理员令牌并在 docker logs 中打印
+      MONITOR_PANEL_TOKEN: "${MONITOR_PANEL_TOKEN:-}"
+      MONITOR_AGENT_TOKEN: "${MONITOR_AGENT_TOKEN:-}"
+      # 强烈建议在公网 VPS 上填写你的公网访问地址（如 http://YOUR_VPS_IP:8080 或 https://ops.example.com），
+      # 以便生成给被控 VPS 使用的一键接入脚本与订阅链接
+      MONITOR_PUBLIC_URL: "${MONITOR_PUBLIC_URL:-}"
+      MONITOR_PUBLIC_IP: "${MONITOR_PUBLIC_IP:-}"
+      MONITOR_PUBLIC_DOMAIN: "${MONITOR_PUBLIC_DOMAIN:-}"
+      MONITOR_HTTPS_PORT: "${MONITOR_HTTPS_PORT:-0}"
+      MONITOR_TLS_CERT: "${MONITOR_TLS_CERT:-}"
+      MONITOR_TLS_KEY: "${MONITOR_TLS_KEY:-}"
+      MONITOR_BENCH_INTERVAL: "${MONITOR_BENCH_INTERVAL:-300}"
+    volumes:
+      - ./data:/var/lib/vps-monitor
+      - ./ssh:/etc/vps-monitor-ssh
+      # 如需直接启用内置 HTTPS，挂载宿主机证书：
+      # - /etc/letsencrypt:/etc/letsencrypt:ro

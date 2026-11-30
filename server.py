@@ -1585,7 +1585,7 @@ LOGIN_HTML = """<!doctype html>
 body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#05080f;
 background-image:radial-gradient(rgba(34,211,238,.09) 1px,transparent 1px);background-size:24px 24px;
 color:#e2e8f0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-.card{background:rgba(9,14,26,.94);border:1px solid #1e3a5f;border-radius:12px;padding:30px;width:370px;box-shadow:0 0 40px rgba(6,182,212,.14)}
+.card{background:rgba(9,14,26,.94);border:1px solid #1e3a5f;border-radius:12px;padding:28px 24px;width:370px;max-width:calc(100vw - 24px);box-sizing:border-box;box-shadow:0 0 40px rgba(6,182,212,.14)}
 .tag{font-size:11px;color:#22d3ee;letter-spacing:1.2px;margin-bottom:8px}
 h1{font-size:18px;margin:0 0 8px;color:#f8fafc}
 p{font-size:12px;color:#94a3b8;margin:0 0 18px;line-height:1.5}

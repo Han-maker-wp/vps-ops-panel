@@ -1,8 +1,65 @@
 # OPS://VPS-CLUSTER — 极客风轻量 VPS 运维、WebSSH 与代理节点监控中心
 
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.6%2B%20Stdlib%20Only-10b981?style=flat-square&logo=python&logoColor=white" alt="Python Stdlib">
+  <img src="https://img.shields.io/badge/Frontend-Zero%20CDN%20%7C%20xterm.js-22d3ee?style=flat-square" alt="Zero CDN">
+  <img src="https://img.shields.io/badge/Database-SQLite3%20WAL-6366f1?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite3">
+  <img src="https://img.shields.io/badge/Memory-~30MB%20Panel%20%7C%20~12MB%20Agent-f59e0b?style=flat-square" alt="Lightweight">
+  <img src="https://img.shields.io/badge/Deploy-Docker%20%7C%20Linux%20%7C%20macOS%20%7C%20Win-c084fc?style=flat-square" alt="Cross Platform">
+  <img src="https://img.shields.io/badge/License-MIT-34d399?style=flat-square" alt="MIT License">
+</p>
+
 > **零第三方 Python 依赖 · 零外部 CDN · 常驻内存 ~30 MB · 单文件纯标准库 + SQLite3 · 10 秒开箱即用**
 
 一个面向个人多台 VPS 与自建代理集群的极客风自托管运维面板：支持 **5 秒实时遥测**、**网页交互式 WebSSH 终端**、**动态增删 VPS 与一键接入脚本**、**六大常用网站出站实测与 AI 解锁检测**、**全代理节点真通道实测排行榜**、**动态 Clash/Base64 订阅中心**，以及 **RBAC 分级令牌权限管理（超级管理员 / 普通只读令牌）**。
+
+<p align="center">
+  <img src="docs/screenshots/01-dashboard-overview.png" alt="OPS://VPS-CLUSTER 主面板总览" width="100%">
+</p>
+
+---
+
+## 🖼 界面与功能预览
+
+> 以下截图均由本地隔离演示环境生成（全部使用 RFC 5737 示例保留 IP 与模拟数据）。
+
+### 1. 全代理节点真通道实测排行榜 & 六大网站出站解锁矩阵
+<p align="center">
+  <img src="docs/screenshots/02-leaderboard-sites.png" alt="全代理节点真通道实测排行榜与六站解锁矩阵" width="100%">
+</p>
+
+### 2. 内置交互式 WebSSH 终端（多节点秒切 + 运维快捷指令 + 全屏）
+<p align="center">
+  <img src="docs/screenshots/06-webssh-terminal.png" alt="WebSSH 交互终端" width="100%">
+</p>
+
+### 3. 动态管理控制台：VPS / 代理节点增删改 & RBAC 令牌权限管理
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <b>🖥 动态 VPS 与代理管理（一键接入脚本 + SSH 指纹同步）</b><br><br>
+      <img src="docs/screenshots/05-admin-nodes.png" alt="动态 VPS 与代理管理">
+    </td>
+    <td width="50%" align="center">
+      <b>🔑 RBAC 令牌权限管理（超管 / 普通只读 / QR 扫码 / 秒级停用）</b><br><br>
+      <img src="docs/screenshots/04-admin-rbac.png" alt="RBAC 令牌权限管理">
+    </td>
+  </tr>
+</table>
+
+### 4. 多维资源趋势图、实时访问审计与移动端完美适配
+<table>
+  <tr>
+    <td width="72%" align="center" valign="top">
+      <b>📈 7 天 / 24H / 1H 多维趋势曲线 + 代理/WebSSH 访问活动审计</b><br><br>
+      <img src="docs/screenshots/03-charts-activity.png" alt="趋势图与历史访问活动审计">
+    </td>
+    <td width="28%" align="center" valign="top">
+      <b>📱 手机端零溢出自适应</b><br><br>
+      <img src="docs/screenshots/07-mobile-view.png" alt="手机端自适应预览">
+    </td>
+  </tr>
+</table>
 
 ---
 

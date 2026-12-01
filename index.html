@@ -761,11 +761,11 @@ footer{margin-top:34px;text-align:center;font-family:var(--mono);font-size:11px;
               </div>
               <div class="fg"><label>端口 / 协议栈</label><input id="pf_port" value="443/tcp" placeholder="443/tcp 或 8443/udp"></div>
               <div class="fg span4">
-                <label>导入 URI 链接或配置文本（粘贴 vless:// 或 hysteria2:// 即可自动生成 Clash YAML 与测速配置）</label>
-                <textarea id="pf_uri" required placeholder="vless://... 或 hysteria2://..."></textarea>
+                <label>导入 URI 链接或配置文本（支持 vless:// / hysteria2:// / hy2:// / trojan:// / ss:// / tuic:// 自动生成 Clash YAML 与测速配置）</label>
+                <textarea id="pf_uri" required placeholder="vless://... / hysteria2://... / hy2://... / trojan://... / ss://... / tuic://..."></textarea>
               </div>
               <div class="fg span4">
-                <label>Clash / Mihomo YAML 片段（可选；留空时自动从 vless:// 或 hysteria2:// 转换）</label>
+                <label>Clash / Mihomo YAML 片段（可选；留空自动转换，改名时自动同步 - name:；改 URI 后清空本栏可重新生成）</label>
                 <textarea id="pf_clash" placeholder="留空自动生成；也可手动粘贴 - name: ... 开头的 YAML 片段"></textarea>
               </div>
               <div class="fg span2"><label>备注说明</label><input id="pf_note" placeholder="如 BBR+Brutal 推荐直连"></div>
@@ -1747,10 +1747,10 @@ function renderAdminNodes(){
               </div>
               <div style="display:flex;gap:5px">
                 <button class="gbtn" style="padding:2px 7px" onclick="editProxy(${p.id})">编辑</button>
-                <button class="gbtn gbtn-ro" style="padding:2px 7px" onclick="deleteProxy(${p.id},'${esc(p.name)}')">删除</button>
+                <button class="gbtn gbtn-ro" style="padding:2px 7px" onclick="deleteProxy(${p.id})">删除</button>
               </div>
             </div>
-          `).join('') : '<div style="font-family:var(--mono);font-size:11px;color:var(--dim);padding:3px 0">暂未配置代理端点，点击上方「+ 添加代理」粘贴 vless:// 或 hysteria2:// 链接即可自动生成订阅与测速。</div>'}
+          `).join('') : '<div style="font-family:var(--mono);font-size:11px;color:var(--dim);padding:3px 0">暂未配置代理端点，点击上方「+ 添加代理」粘贴 vless:// / hysteria2:// / trojan:// / ss:// / tuic:// 链接即可自动生成订阅与测速。</div>'}
         </div>
       </div>
     `;
@@ -1880,6 +1880,11 @@ window.openInstallScriptById = async nid => {
 window.closeScriptModal = () => document.getElementById('scriptModal').classList.remove('open');
 
 function showProxyForm(proxy=null, defaultNodeId=''){
+  if(!proxy && !adminNodesCache.length){
+    showToast('请先新增至少一台 VPS 节点，再添加代理端点', true);
+    showNodeForm(null);
+    return;
+  }
   hideNodeForm();
   document.getElementById('proxyFormWrap').style.display = 'block';
   if(proxy){
@@ -1942,11 +1947,17 @@ window.saveProxyForm = async ev => {
   refreshLive(true);
 };
 
-window.deleteProxy = async (pid, pname) => {
-  if(!confirm(`确认删除代理端点「${pname}」吗？删除后将立即从订阅和排行榜中移除。`)) return;
+window.deleteProxy = async (pid, pname='') => {
+  if(!pname){
+    for(const n of adminNodesCache){
+      const found = (n.proxies || []).find(x => x.id === pid);
+      if(found){ pname = found.name; break; }
+    }
+  }
+  if(!confirm(`确认删除代理端点「${pname || pid}」吗？删除后将立即从订阅和排行榜中移除。`)) return;
   const res = await adminApi('/api/admin/proxies/delete', {id: pid});
   if(!res) return;
-  showToast(`已删除代理端点「${pname}」`);
+  showToast(`已删除代理端点「${pname || pid}」`);
   await loadAdminData();
   fetchConfigs();
   refreshLive(true);

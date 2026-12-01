@@ -35,6 +35,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 try:
@@ -111,9 +112,25 @@ _last_site_hist_ts = {}
 def get_db():
     conn = sqlite3.connect(DB_PATH, timeout=15, check_same_thread=False)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL;")
+    conn.execute("PRAGMA busy_timeout=15000;")
     conn.execute("PRAGMA synchronous=NORMAL;")
     return conn
+
+
+@contextmanager
+def db_conn():
+    with DB_LOCK:
+        conn = get_db()
+        try:
+            yield conn
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            raise
+        finally:
+            conn.close()
 
 
 def _pick_color(idx):
@@ -187,66 +204,298 @@ def ensure_ssh_keypair():
         print(f"[ssh] Auto keygen skipped: {e}", flush=True)
 
 
+_YAML_SAFE_RE = re.compile(r"^[A-Za-z0-9._/@+\-\u4e00-\u9fff() ]+$")
+_YAML_RESERVED = {"true", "false", "null", "yes", "no", "on", "off", "~"}
+_AUTO_CLASH_SCHEMES = ("vless://", "hysteria2://", "hy2://", "trojan://", "ss://", "tuic://")
+
+
+def _yaml_scalar(val):
+    s = str(val if val is not None else "")
+    if not s:
+        return '""'
+    if (
+        s != s.strip()
+        or s.lower() in _YAML_RESERVED
+        or not _YAML_SAFE_RE.match(s)
+        or s.startswith("-")
+        or s.startswith("?")
+    ):
+        return json.dumps(s, ensure_ascii=False)
+    try:
+        float(s)
+        return json.dumps(s, ensure_ascii=False)
+    except ValueError:
+        pass
+    return s
+
+
+def _b64_decode_text(s):
+    s = (s or "").strip()
+    if not s:
+        return ""
+    s += "=" * (-len(s) % 4)
+    try:
+        return base64.urlsafe_b64decode(s.encode("ascii")).decode("utf-8")
+    except Exception:
+        return base64.b64decode(s.encode("ascii")).decode("utf-8")
+
+
+def _split_host_port(hostport, default_port=443):
+    hp = (hostport or "").strip()
+    if hp.startswith("["):
+        end = hp.find("]")
+        if end != -1:
+            host = hp[1:end]
+            rest = hp[end + 1:]
+            port = int(rest[1:]) if rest.startswith(":") and rest[1:].isdigit() else default_port
+            return host, port
+    if ":" in hp:
+        host, pstr = hp.rsplit(":", 1)
+        if pstr.isdigit():
+            return host, int(pstr)
+    return hp, default_port
+
+
+def _sync_clash_snippet_name(snippet, name):
+    """Ensure the top-level proxy name inside a Clash YAML snippet matches the managed proxy name."""
+    raw_lines = [l.rstrip() for l in (snippet or "").splitlines() if l.strip()]
+    if not raw_lines:
+        return ""
+    if raw_lines[0].strip() == "proxies:":
+        raw_lines = raw_lines[1:]
+    if not raw_lines:
+        return ""
+
+    # Normalize common leading indentation so snippets copied from full configs remain valid YAML
+    first_indent = len(raw_lines[0]) - len(raw_lines[0].lstrip(" "))
+    if first_indent > 0 and all(len(l) - len(l.lstrip(" ")) >= first_indent for l in raw_lines):
+        raw_lines = [l[first_indent:] for l in raw_lines]
+
+    safe_name = _yaml_scalar(name)
+    first = raw_lines[0]
+
+    # Single-line flow style: - {name: foo, type: ...} or {name: foo, ...}
+    flow_m = re.match(r"^(\s*(?:-\s+)?\{)(.*)(\}\s*)$", first)
+    if flow_m:
+        prefix, inner, suffix = flow_m.groups()
+        if not prefix.lstrip().startswith("-"):
+            prefix = "- " + prefix.lstrip()
+        name_pat = r'(\bname\s*:\s*)(?:"(?:\\.|[^"])*"|\'(?:\'\'|[^\'])*\'|[^,}]+)'
+        if re.search(name_pat, inner):
+            inner = re.sub(name_pat, lambda m: m.group(1) + safe_name, inner, count=1)
+        else:
+            inner = f"name: {safe_name}, " + inner.lstrip()
+        raw_lines[0] = f"{prefix}{inner}{suffix}"
+        return "\n".join(raw_lines)
+
+    # Standard block style: ensure list item prefix and sync first top-level name: field
+    if not first.startswith("- "):
+        if re.match(r"^name\s*:", first):
+            raw_lines[0] = f"- name: {safe_name}"
+            for i in range(1, len(raw_lines)):
+                raw_lines[i] = "  " + raw_lines[i]
+            return "\n".join(raw_lines)
+        raw_lines = [f"- name: {safe_name}"] + ["  " + l for l in raw_lines]
+        return "\n".join(raw_lines)
+
+    for i, line in enumerate(raw_lines):
+        if i == 0 and re.match(r"^-\s+name\s*:", line):
+            raw_lines[i] = f"- name: {safe_name}"
+            return "\n".join(raw_lines)
+        if i > 0 and re.match(r"^  name\s*:", line):
+            raw_lines[i] = f"  name: {safe_name}"
+            return "\n".join(raw_lines)
+
+    # List item without a name field (e.g. "- type: vless\n  server: ...")
+    raw_lines[0] = "  " + first[2:]
+    raw_lines.insert(0, f"- name: {safe_name}")
+    return "\n".join(raw_lines)
+
+
 def uri_to_clash_snippet(name, uri):
-    """Auto-generate a Clash/Mihomo YAML proxy snippet from vless:// or hysteria2:// URI when omitted."""
+    """Auto-generate a Clash/Mihomo YAML proxy snippet from vless/hysteria2/hy2/trojan/ss/tuic URI."""
     uri = (uri or "").strip()
     if not uri:
         return ""
+    safe_name = _yaml_scalar(name)
     try:
+        lower_uri = uri.lower()
+        if lower_uri.startswith("ss://"):
+            body = uri[5:].split("#", 1)[0]
+            body, _, _query = body.partition("?")
+            if "@" in body:
+                userinfo, hostport = body.rsplit("@", 1)
+                if ":" in userinfo:
+                    method, pw = urllib.parse.unquote(userinfo).split(":", 1)
+                else:
+                    dec = _b64_decode_text(userinfo)
+                    if ":" not in dec:
+                        return ""
+                    method, pw = dec.split(":", 1)
+            else:
+                dec = _b64_decode_text(body)
+                if "@" not in dec:
+                    return ""
+                userinfo, hostport = dec.rsplit("@", 1)
+                if ":" not in userinfo:
+                    return ""
+                method, pw = userinfo.split(":", 1)
+            host, port = _split_host_port(hostport, 8388)
+            if not host or not method:
+                return ""
+            return "\n".join([
+                f"- name: {safe_name}",
+                "  type: ss",
+                f"  server: {_yaml_scalar(host)}",
+                f"  port: {port}",
+                f"  cipher: {_yaml_scalar(method)}",
+                f"  password: {json.dumps(pw, ensure_ascii=False)}",
+                "  udp: true",
+            ])
+
         p = urllib.parse.urlparse(uri)
+        scheme = (p.scheme or "").lower()
         qs = {k: v[0] for k, v in urllib.parse.parse_qs(p.query).items()}
         host = p.hostname or ""
         port = p.port or 443
-        if p.scheme == "hysteria2":
+        if not host:
+            return ""
+
+        if scheme in ("hysteria2", "hy2"):
             pw = urllib.parse.unquote(p.username or "")
-            if p.password:
+            if p.password is not None:
                 pw = f"{pw}:{urllib.parse.unquote(p.password)}"
-            sni = qs.get("sni", host)
-            insec = qs.get("insecure", "0") in ("1", "true")
+            sni = qs.get("sni") or host
+            insec = qs.get("insecure", qs.get("allowInsecure", "0")).lower() in ("1", "true")
             lines = [
-                f"- name: {name}",
+                f"- name: {safe_name}",
                 "  type: hysteria2",
-                f"  server: {host}",
+                f"  server: {_yaml_scalar(host)}",
                 f"  port: {port}",
-                f'  password: "{pw}"',
-                f"  sni: {sni}",
+                f"  password: {json.dumps(pw, ensure_ascii=False)}",
+                f"  sni: {_yaml_scalar(sni)}",
                 f"  skip-cert-verify: {'true' if insec else 'false'}",
                 "  up: 100 Mbps",
                 "  down: 500 Mbps",
             ]
+            if qs.get("obfs") and qs["obfs"].lower() != "none":
+                lines.append(f"  obfs: {_yaml_scalar(qs['obfs'])}")
+                if qs.get("obfs-password"):
+                    lines.append(f"  obfs-password: {json.dumps(qs['obfs-password'], ensure_ascii=False)}")
+            if qs.get("pinSHA256"):
+                lines.append(f"  fingerprint: {_yaml_scalar(qs['pinSHA256'])}")
             if qs.get("alpn"):
-                lines.append(f"  alpn: [{qs['alpn']}]")
+                alpn_list = ", ".join(_yaml_scalar(x.strip()) for x in qs["alpn"].split(",") if x.strip())
+                if alpn_list:
+                    lines.append(f"  alpn: [{alpn_list}]")
             return "\n".join(lines)
-        if p.scheme == "vless":
+
+        if scheme == "vless":
             uuid = urllib.parse.unquote(p.username or "")
-            sec = qs.get("security", "tls")
-            sni = qs.get("sni", host)
+            sec = (qs.get("security") or "tls").lower()
+            sni = qs.get("sni") or host
             fp = qs.get("fp", "chrome")
             flow = qs.get("flow", "")
             net = qs.get("type", "tcp")
+            insec = qs.get("allowInsecure", qs.get("insecure", "0")).lower() in ("1", "true")
             lines = [
-                f"- name: {name}",
+                f"- name: {safe_name}",
                 "  type: vless",
-                f"  server: {host}",
+                f"  server: {_yaml_scalar(host)}",
                 f"  port: {port}",
-                f"  uuid: {uuid}",
-                f"  network: {net}",
+                f"  uuid: {_yaml_scalar(uuid)}",
+                f"  network: {_yaml_scalar(net)}",
                 "  udp: true",
                 "  tfo: true",
                 f"  tls: {'true' if sec in ('tls', 'reality') else 'false'}",
-                f"  servername: {sni}",
-                f"  client-fingerprint: {fp}",
             ]
+            if sec in ("tls", "reality"):
+                lines.append(f"  servername: {_yaml_scalar(sni)}")
+                lines.append(f"  client-fingerprint: {_yaml_scalar(fp)}")
+                if insec:
+                    lines.append("  skip-cert-verify: true")
             if flow:
-                lines.append(f"  flow: {flow}")
+                lines.append(f"  flow: {_yaml_scalar(flow)}")
             if qs.get("alpn"):
-                alpn_list = ", ".join(x.strip() for x in qs["alpn"].split(",") if x.strip())
-                lines.append(f"  alpn: [{alpn_list}]")
+                alpn_list = ", ".join(_yaml_scalar(x.strip()) for x in qs["alpn"].split(",") if x.strip())
+                if alpn_list:
+                    lines.append(f"  alpn: [{alpn_list}]")
             if sec == "reality":
                 lines.append("  reality-opts:")
-                lines.append(f"    public-key: {qs.get('pbk', '')}")
+                lines.append(f"    public-key: {_yaml_scalar(qs.get('pbk', ''))}")
                 if qs.get("sid"):
-                    lines.append(f"    short-id: {qs['sid']}")
+                    lines.append(f"    short-id: {_yaml_scalar(qs['sid'])}")
+            if net == "ws":
+                lines.append("  ws-opts:")
+                lines.append(f"    path: {_yaml_scalar(qs.get('path', '/'))}")
+                if qs.get("host"):
+                    lines.append("    headers:")
+                    lines.append(f"      Host: {_yaml_scalar(qs['host'])}")
+            elif net == "grpc":
+                lines.append("  grpc-opts:")
+                lines.append(f"    grpc-service-name: {_yaml_scalar(qs.get('serviceName', ''))}")
+            return "\n".join(lines)
+
+        if scheme == "trojan":
+            pw = urllib.parse.unquote(p.username or "")
+            if p.password is not None:
+                pw = f"{pw}:{urllib.parse.unquote(p.password)}"
+            sni = qs.get("sni") or qs.get("peer") or host
+            insec = qs.get("allowInsecure", qs.get("insecure", "0")).lower() in ("1", "true")
+            net = qs.get("type", "tcp")
+            lines = [
+                f"- name: {safe_name}",
+                "  type: trojan",
+                f"  server: {_yaml_scalar(host)}",
+                f"  port: {port}",
+                f"  password: {json.dumps(pw, ensure_ascii=False)}",
+                "  udp: true",
+                f"  sni: {_yaml_scalar(sni)}",
+                f"  skip-cert-verify: {'true' if insec else 'false'}",
+            ]
+            if qs.get("fp"):
+                lines.append(f"  client-fingerprint: {_yaml_scalar(qs['fp'])}")
+            if qs.get("alpn"):
+                alpn_list = ", ".join(_yaml_scalar(x.strip()) for x in qs["alpn"].split(",") if x.strip())
+                if alpn_list:
+                    lines.append(f"  alpn: [{alpn_list}]")
+            if net and net != "tcp":
+                lines.append(f"  network: {_yaml_scalar(net)}")
+                if net == "ws":
+                    lines.append("  ws-opts:")
+                    lines.append(f"    path: {_yaml_scalar(qs.get('path', '/'))}")
+                    if qs.get("host"):
+                        lines.append("    headers:")
+                        lines.append(f"      Host: {_yaml_scalar(qs['host'])}")
+                elif net == "grpc":
+                    lines.append("  grpc-opts:")
+                    lines.append(f"    grpc-service-name: {_yaml_scalar(qs.get('serviceName', ''))}")
+            return "\n".join(lines)
+
+        if scheme == "tuic":
+            uuid = urllib.parse.unquote(p.username or "")
+            pw = urllib.parse.unquote(p.password or "")
+            sni = qs.get("sni") or host
+            cc = qs.get("congestion_control", "bbr")
+            urm = qs.get("udp_relay_mode", "native")
+            insec = qs.get("allow_insecure", qs.get("insecure", "0")).lower() in ("1", "true")
+            lines = [
+                f"- name: {safe_name}",
+                "  type: tuic",
+                f"  server: {_yaml_scalar(host)}",
+                f"  port: {port}",
+                f"  uuid: {_yaml_scalar(uuid)}",
+                f"  password: {json.dumps(pw, ensure_ascii=False)}",
+                f"  sni: {_yaml_scalar(sni)}",
+                f"  congestion-controller: {_yaml_scalar(cc)}",
+                f"  udp-relay-mode: {_yaml_scalar(urm)}",
+                "  reduce-rtt: true",
+                f"  skip-cert-verify: {'true' if insec else 'false'}",
+            ]
+            if qs.get("alpn"):
+                alpn_list = ", ".join(_yaml_scalar(x.strip()) for x in qs["alpn"].split(",") if x.strip())
+                if alpn_list:
+                    lines.append(f"  alpn: [{alpn_list}]")
             return "\n".join(lines)
     except Exception:
         pass
@@ -260,8 +509,8 @@ def init_db():
     now = int(time.time())
     boot_root_token = None
 
-    with DB_LOCK:
-        conn = get_db()
+    with db_conn() as conn:
+        conn.execute("PRAGMA journal_mode=WAL;")
         conn.executescript("""
         CREATE TABLE IF NOT EXISTS settings (
             k TEXT PRIMARY KEY,
@@ -502,21 +751,18 @@ def init_db():
             ))
 
         conn.commit()
-        conn.close()
 
     return boot_root_token
 
 
 def record_audit(node_id, proto, target, port, client_ip, action, detail):
     try:
-        with DB_LOCK:
-            conn = get_db()
+        with db_conn() as conn:
             conn.execute(
                 "INSERT INTO activity_logs(ts, node_id, proto, target, port, client_ip, action, detail) VALUES (?,?,?,?,?,?,?,?)",
                 (int(time.time()), node_id, proto[:40], target[:180], int(port or 0), client_ip[:64], action[:32], detail[:160]),
             )
             conn.commit()
-            conn.close()
     except Exception:
         pass
 
@@ -525,8 +771,7 @@ def verify_token_db(tok_val):
     if not tok_val:
         return None
     now = int(time.time())
-    with DB_LOCK:
-        conn = get_db()
+    with db_conn() as conn:
         rows = conn.execute("SELECT * FROM tokens WHERE enabled=1").fetchall()
         matched = None
         for r in rows:
@@ -540,25 +785,20 @@ def verify_token_db(tok_val):
                 )
                 conn.commit()
                 break
-        conn.close()
     return matched
 
 
 def get_managed_nodes(only_enabled=True):
-    with DB_LOCK:
-        conn = get_db()
+    with db_conn() as conn:
         q = "SELECT * FROM managed_nodes" + (" WHERE enabled=1" if only_enabled else "") + " ORDER BY sort_order ASC, created_at ASC"
         rows = [dict(r) for r in conn.execute(q).fetchall()]
-        conn.close()
     return rows
 
 
 def get_managed_proxies(only_enabled=True):
-    with DB_LOCK:
-        conn = get_db()
+    with db_conn() as conn:
         q = "SELECT * FROM managed_proxies" + (" WHERE enabled=1" if only_enabled else "") + " ORDER BY sort_order ASC, id ASC"
         rows = [dict(r) for r in conn.execute(q).fetchall()]
-        conn.close()
     return rows
 
 
@@ -610,8 +850,7 @@ def active_prober_loop():
             protos_str = " / ".join(p_by_node.get(nid, [])) or n.get("role", "")
             rows.append((nid, now, ok, ms, tls_days, tls_subj, protos_str))
         try:
-            with DB_LOCK:
-                conn = get_db()
+            with db_conn() as conn:
                 for r in rows:
                     conn.execute("""
                         INSERT INTO endpoint_probes(node_id, ts, tcp_ok, tcp_ms, tls_days_left, tls_subject, protocols)
@@ -637,7 +876,6 @@ def active_prober_loop():
                     )
                 """)
                 conn.commit()
-                conn.close()
         except Exception as e:
             print(f"[prober] db error: {e}", flush=True)
         time.sleep(60)
@@ -671,12 +909,19 @@ def _compute_node_score(ok, sites_ok, speed_mbps, net_lat_ms, jitter_ms, host_pa
 
 
 def _indent_clash_snippet(snippet):
-    lines = [l for l in (snippet or "").splitlines() if l.strip()]
+    lines = [l.rstrip() for l in (snippet or "").splitlines() if l.strip()]
     if not lines:
         return ""
+    if lines[0].strip() == "proxies:":
+        lines = lines[1:]
+    if not lines:
+        return ""
+    first_indent = len(lines[0]) - len(lines[0].lstrip(" "))
+    if first_indent > 0 and all(len(l) - len(l.lstrip(" ")) >= first_indent for l in lines):
+        lines = [l[first_indent:] for l in lines]
     if lines[0].startswith("- "):
         return "\n".join("  " + l for l in lines)
-    return "\n".join(lines)
+    return "\n".join("  " + (("- " + l) if i == 0 else ("  " + l)) for i, l in enumerate(lines))
 
 
 def build_dynamic_clash_yaml():
@@ -690,7 +935,8 @@ def build_dynamic_clash_yaml():
     hy2_names = []
     tcp_names = []
     for p in proxies:
-        blk = _indent_clash_snippet(p["clash_snippet"])
+        synced = _sync_clash_snippet_name(p["clash_snippet"], p["name"])
+        blk = _indent_clash_snippet(synced)
         if not blk:
             continue
         blocks.append(blk)
@@ -701,7 +947,7 @@ def build_dynamic_clash_yaml():
             tcp_names.append(p["name"])
 
     def yaml_list(items):
-        return "\n".join(f"      - {x}" for x in items) if items else "      - DIRECT"
+        return "\n".join(f"      - {_yaml_scalar(x)}" for x in items) if items else "      - DIRECT"
 
     parts = [
         "# Dynamic Clash / Mihomo Config (OPS://VPS-CLUSTER)",
@@ -768,7 +1014,7 @@ def _build_probe_clash_yaml():
     ]
     if not proxies:
         return None, []
-    blocks = [_indent_clash_snippet(p["clash_snippet"]) for p in proxies]
+    blocks = [_indent_clash_snippet(_sync_clash_snippet_name(p["clash_snippet"], p["name"])) for p in proxies]
     header = (
         "mixed-port: 17998\n"
         "external-controller: 127.0.0.1:19198\n"
@@ -816,14 +1062,12 @@ def run_proxy_benchmark_sweep():
         enabled_node_ids = {n["node_id"] for n in mnodes}
         panel_host_ids = {n["node_id"] for n in mnodes if n.get("is_panel_host")}
 
-        with DB_LOCK:
-            conn = get_db()
+        with db_conn() as conn:
             host_map = {r["node_id"]: json.loads(r["payload_json"]) for r in conn.execute("SELECT node_id, payload_json FROM nodes").fetchall()}
             ep_rtt = {r["node_id"]: (r["tcp_ms"] or 0.0) for r in conn.execute("SELECT node_id, tcp_ms FROM endpoint_probes").fetchall()}
             host_sites = {}
             for r in conn.execute("SELECT * FROM site_probes").fetchall():
                 host_sites.setdefault(r["node_id"], {})[r["site_key"]] = dict(r)
-            conn.close()
 
         results = []
         active_proxy_names = set()
@@ -852,7 +1096,7 @@ def run_proxy_benchmark_sweep():
                     active_proxy_names.add(pname)
                     delays = []
                     for _ in range(3):
-                        u = f"http://127.0.0.1:19198/proxies/{urllib.parse.quote(pname)}/delay?timeout=5000&url=http://www.gstatic.com/generate_204"
+                        u = f"http://127.0.0.1:19198/proxies/{urllib.parse.quote(pname, safe='')}/delay?timeout=5000&url=http://www.gstatic.com/generate_204"
                         try:
                             with urllib.request.urlopen(u, timeout=6) as r:
                                 d = json.loads(r.read()).get("delay")
@@ -945,8 +1189,7 @@ def run_proxy_benchmark_sweep():
                 wg_ok_cnt, 6, json.dumps(wg_sites), wg_score, "wg_host_bench",
             ))
 
-        with DB_LOCK:
-            conn = get_db()
+        with db_conn() as conn:
             for r in results:
                 conn.execute("""
                     INSERT INTO node_benchmarks(
@@ -972,7 +1215,6 @@ def run_proxy_benchmark_sweep():
             else:
                 conn.execute("DELETE FROM node_benchmarks")
             conn.commit()
-            conn.close()
         _bench_state["last_ts"] = now
         _bench_state["last_duration_s"] = round(time.monotonic() - t_start, 1)
         return True
@@ -1056,8 +1298,7 @@ def build_overview(auth_info):
     mnodes = get_managed_nodes(only_enabled=True)
     mnode_set = {n["node_id"] for n in mnodes}
 
-    with DB_LOCK:
-        conn = get_db()
+    with db_conn() as conn:
         live_rows = {r["node_id"]: dict(r) for r in conn.execute("SELECT * FROM nodes").fetchall()}
         probe_rows = {r["node_id"]: dict(r) for r in conn.execute("SELECT * FROM endpoint_probes").fetchall()}
         daily_rows = [
@@ -1094,7 +1335,6 @@ def build_overview(auth_info):
                 FROM node_benchmark_history WHERE ts >= ? GROUP BY proxy_name
             """, (now - 86400,)).fetchall()
         }
-        conn.close()
 
     sites_by_node = {}
     best_per_site = {}
@@ -1243,8 +1483,7 @@ def build_overview(auth_info):
 def build_history(rng="7d"):
     now = int(time.time())
     enabled_set = {n["node_id"] for n in get_managed_nodes(only_enabled=True)}
-    with DB_LOCK:
-        conn = get_db()
+    with db_conn() as conn:
         if rng == "7d":
             daily = [
                 dict(r) for r in conn.execute(
@@ -1252,7 +1491,6 @@ def build_history(rng="7d"):
                 ).fetchall()
                 if r["node_id"] in enabled_set
             ]
-            conn.close()
             return {"range": "7d", "mode": "daily", "daily": daily}
 
         secs = 3600 if rng == "1h" else 86400
@@ -1275,7 +1513,6 @@ def build_history(rng="7d"):
             """, (bucket, bucket, now - secs, bucket)).fetchall()
             if r["node_id"] in enabled_set
         ]
-        conn.close()
         return {"range": rng, "mode": "samples", "samples": rows}
 
 
@@ -1300,8 +1537,7 @@ def build_activity(node="all", proto="all", q="", limit=120, hide_noise=False):
         )
     where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
 
-    with DB_LOCK:
-        conn = get_db()
+    with db_conn() as conn:
         rows = [dict(r) for r in conn.execute(
             f"SELECT id, ts, node_id, proto, target, port, client_ip, action, detail FROM activity_logs {where} ORDER BY ts DESC, id DESC LIMIT ?",
             params + [limit],
@@ -1335,7 +1571,6 @@ def build_activity(node="all", proto="all", q="", limit=120, hide_noise=False):
                    COUNT(DISTINCT node_id) AS active_nodes
             FROM activity_logs {where}
         """, params).fetchone()
-        conn.close()
 
     return {
         "events": rows,
@@ -1402,7 +1637,7 @@ def build_base64_sub():
         p["uri"].strip()
         for p in get_managed_proxies(only_enabled=True)
         if p["node_id"] in enabled_nodes
-        and p["uri"].strip().startswith(("vless://", "hysteria2://", "ss://", "trojan://", "vmess://", "tuic://"))
+        and p["uri"].strip().lower().startswith(("vless://", "hysteria2://", "hy2://", "ss://", "trojan://", "vmess://", "tuic://"))
     ]
     return base64.b64encode(("\n".join(uris) + "\n").encode("utf-8")).decode("ascii")
 
@@ -1809,10 +2044,8 @@ class MonitorHandler(BaseHTTPRequestHandler):
             if not self._require_admin(auth_info):
                 return
             primary_base, http_base = resolve_base_urls(self.headers)
-            with DB_LOCK:
-                conn = get_db()
+            with db_conn() as conn:
                 rows = [dict(r) for r in conn.execute("SELECT * FROM tokens ORDER BY protected DESC, role ASC, id ASC").fetchall()]
-                conn.close()
             for r in rows:
                 r["is_current"] = (r["id"] == auth_info["id"])
                 r["login_url"] = f"{primary_base}/?token={urllib.parse.quote(r['token'])}"
@@ -1843,10 +2076,8 @@ class MonitorHandler(BaseHTTPRequestHandler):
             if not self._require_admin(auth_info):
                 return
             nid = (qs.get("node") or [""])[0].strip()
-            with DB_LOCK:
-                conn = get_db()
+            with db_conn() as conn:
                 row = conn.execute("SELECT * FROM managed_nodes WHERE node_id=?", (nid,)).fetchone()
-                conn.close()
             if not row:
                 self._send(404, "# node not found\n", "text/plain")
                 return
@@ -1899,14 +2130,12 @@ class MonitorHandler(BaseHTTPRequestHandler):
                 self._send(400, '{"error":"自定义令牌长度至少 8 位"}')
                 return
             try:
-                with DB_LOCK:
-                    conn = get_db()
+                with db_conn() as conn:
                     conn.execute(
                         "INSERT INTO tokens(token, name, role, enabled, protected, created_at, expires_at, note) VALUES (?,?,?,1,0,?,?,?)",
                         (new_tok, name, role, now, expires_at, note),
                     )
                     conn.commit()
-                    conn.close()
                 record_audit("panel", "Admin", f"新增令牌: {name} ({role})", 0, client_ip, "created", f"by {auth_info['name']}")
                 self._send(200, json.dumps({"ok": True, "token": new_tok, "name": name, "role": role}, ensure_ascii=False))
             except sqlite3.IntegrityError:
@@ -1917,22 +2146,18 @@ class MonitorHandler(BaseHTTPRequestHandler):
             body = self._read_json_body() or {}
             tid = int(body.get("id") or 0)
             enabled = 1 if body.get("enabled") else 0
-            with DB_LOCK:
-                conn = get_db()
+            with db_conn() as conn:
                 row = conn.execute("SELECT * FROM tokens WHERE id=?", (tid,)).fetchone()
                 if not row:
-                    conn.close()
                     self._send(404, '{"error":"token not found"}')
                     return
                 if enabled == 0 and row["role"] == "super_admin":
                     other_admins = conn.execute("SELECT COUNT(*) FROM tokens WHERE role='super_admin' AND enabled=1 AND id!=?", (tid,)).fetchone()[0]
                     if other_admins == 0:
-                        conn.close()
                         self._send(400, '{"error":"不能停用最后一个有效的超级管理员令牌"}')
                         return
                 conn.execute("UPDATE tokens SET enabled=? WHERE id=?", (enabled, tid))
                 conn.commit()
-                conn.close()
             act = "enabled" if enabled else "disabled"
             record_audit("panel", "Admin", f"{'启用' if enabled else '停用'}令牌: {row['name']}", 0, client_ip, act, f"by {auth_info['name']}")
             self._send(200, '{"ok":true}')
@@ -1945,26 +2170,21 @@ class MonitorHandler(BaseHTTPRequestHandler):
             if new_role not in ("super_admin", "viewer"):
                 self._send(400, '{"error":"无效的角色类型"}')
                 return
-            with DB_LOCK:
-                conn = get_db()
+            with db_conn() as conn:
                 row = conn.execute("SELECT * FROM tokens WHERE id=?", (tid,)).fetchone()
                 if not row:
-                    conn.close()
                     self._send(404, '{"error":"token not found"}')
                     return
                 if row["protected"] and new_role != "super_admin":
-                    conn.close()
                     self._send(400, '{"error":"主超级管理员保护令牌不可降权"}')
                     return
                 if row["role"] == "super_admin" and new_role != "super_admin":
                     other_admins = conn.execute("SELECT COUNT(*) FROM tokens WHERE role='super_admin' AND enabled=1 AND id!=?", (tid,)).fetchone()[0]
                     if other_admins == 0:
-                        conn.close()
                         self._send(400, '{"error":"不能降权最后一个有效的超级管理员令牌"}')
                         return
                 conn.execute("UPDATE tokens SET role=? WHERE id=?", (new_role, tid))
                 conn.commit()
-                conn.close()
             record_audit("panel", "Admin", f"变更令牌角色: {row['name']} -> {new_role}", 0, client_ip, "updated", f"by {auth_info['name']}")
             self._send(200, '{"ok":true}')
             return
@@ -1972,26 +2192,21 @@ class MonitorHandler(BaseHTTPRequestHandler):
         if path == "/api/admin/tokens/delete":
             body = self._read_json_body() or {}
             tid = int(body.get("id") or 0)
-            with DB_LOCK:
-                conn = get_db()
+            with db_conn() as conn:
                 row = conn.execute("SELECT * FROM tokens WHERE id=?", (tid,)).fetchone()
                 if not row:
-                    conn.close()
                     self._send(404, '{"error":"token not found"}')
                     return
                 if row["protected"]:
-                    conn.close()
                     self._send(400, '{"error":"主超级管理员保护令牌不可删除"}')
                     return
                 if row["role"] == "super_admin":
                     other_admins = conn.execute("SELECT COUNT(*) FROM tokens WHERE role='super_admin' AND enabled=1 AND id!=?", (tid,)).fetchone()[0]
                     if other_admins == 0:
-                        conn.close()
                         self._send(400, '{"error":"不能删除最后一个有效的超级管理员令牌"}')
                         return
                 conn.execute("DELETE FROM tokens WHERE id=?", (tid,))
                 conn.commit()
-                conn.close()
             record_audit("panel", "Admin", f"删除令牌: {row['name']}", 0, client_ip, "deleted", f"by {auth_info['name']}")
             self._send(200, '{"ok":true}')
             return
@@ -2022,8 +2237,7 @@ class MonitorHandler(BaseHTTPRequestHandler):
             color = str(body.get("color") or "").strip()[:16]
             now = int(time.time())
 
-            with DB_LOCK:
-                conn = get_db()
+            with db_conn() as conn:
                 ex = conn.execute("SELECT node_id, color, is_panel_host FROM managed_nodes WHERE node_id=?", (nid,)).fetchone()
                 if not color:
                     cnt = conn.execute("SELECT COUNT(*) FROM managed_nodes").fetchone()[0]
@@ -2044,7 +2258,6 @@ class MonitorHandler(BaseHTTPRequestHandler):
                         sort_order=excluded.sort_order, color=excluded.color
                 """, (nid, nname, provider, region, pub_ip, ssh_host, ssh_user, ssh_port, tcp_port, tls_sni, role, services, is_ph, enabled, sort_order, color, now))
                 conn.commit()
-                conn.close()
 
             threading.Thread(target=sync_ssh_known_host, args=(ssh_host, ssh_port), daemon=True).start()
             record_audit(nid, "Admin", f"{'更新' if ex else '新增'} VPS 节点: {nname} ({pub_ip})", tcp_port, client_ip, "saved", f"by {auth_info['name']}")
@@ -2055,20 +2268,16 @@ class MonitorHandler(BaseHTTPRequestHandler):
             body = self._read_json_body() or {}
             nid = str(body.get("node_id") or "").strip()
             enabled = 1 if body.get("enabled") else 0
-            with DB_LOCK:
-                conn = get_db()
+            with db_conn() as conn:
                 row = conn.execute("SELECT * FROM managed_nodes WHERE node_id=?", (nid,)).fetchone()
                 if not row:
-                    conn.close()
                     self._send(404, '{"error":"node not found"}')
                     return
                 if row["is_panel_host"] and enabled == 0:
-                    conn.close()
                     self._send(400, '{"error":"当前面板宿主机不可停用"}')
                     return
                 conn.execute("UPDATE managed_nodes SET enabled=? WHERE node_id=?", (enabled, nid))
                 conn.commit()
-                conn.close()
             record_audit(nid, "Admin", f"{'启用' if enabled else '停用'} VPS 节点: {row['node_name']}", 0, client_ip, "enabled" if enabled else "disabled", f"by {auth_info['name']}")
             self._send(200, '{"ok":true}')
             return
@@ -2077,15 +2286,12 @@ class MonitorHandler(BaseHTTPRequestHandler):
             body = self._read_json_body() or {}
             nid = str(body.get("node_id") or "").strip()
             purge_hist = bool(body.get("purge_history", False))
-            with DB_LOCK:
-                conn = get_db()
+            with db_conn() as conn:
                 row = conn.execute("SELECT * FROM managed_nodes WHERE node_id=?", (nid,)).fetchone()
                 if not row:
-                    conn.close()
                     self._send(404, '{"error":"node not found"}')
                     return
                 if row["is_panel_host"]:
-                    conn.close()
                     self._send(400, '{"error":"当前面板宿主机不可删除"}')
                     return
                 conn.execute("DELETE FROM managed_nodes WHERE node_id=?", (nid,))
@@ -2099,7 +2305,6 @@ class MonitorHandler(BaseHTTPRequestHandler):
                     conn.execute("DELETE FROM daily_7d WHERE node_id=?", (nid,))
                     conn.execute("DELETE FROM activity_logs WHERE node_id=?", (nid,))
                 conn.commit()
-                conn.close()
             record_audit("panel", "Admin", f"删除 VPS 节点: {row['node_name']} ({nid})", 0, client_ip, "deleted", f"by {auth_info['name']}")
             self._send(200, '{"ok":true}')
             return
@@ -2107,10 +2312,8 @@ class MonitorHandler(BaseHTTPRequestHandler):
         if path == "/api/admin/nodes/keyscan":
             body = self._read_json_body() or {}
             nid = str(body.get("node_id") or "").strip()
-            with DB_LOCK:
-                conn = get_db()
+            with db_conn() as conn:
                 row = conn.execute("SELECT * FROM managed_nodes WHERE node_id=?", (nid,)).fetchone()
-                conn.close()
             if not row:
                 self._send(404, '{"error":"node not found"}')
                 return
@@ -2131,25 +2334,47 @@ class MonitorHandler(BaseHTTPRequestHandler):
             if not nid or not name or not uri:
                 self._send(400, '{"error":"所属节点、代理名称、导入 URI 均为必填"}')
                 return
-            if not snippet and uri.startswith(("vless://", "hysteria2://")):
+            if not snippet and uri.lower().startswith(_AUTO_CLASH_SCHEMES):
                 snippet = uri_to_clash_snippet(name, uri)
+            elif snippet:
+                snippet = _sync_clash_snippet_name(snippet, name)
             bench_en = 1 if (body.get("benchmark_enabled", True) and snippet and "wireguard" not in proto.lower()) else 0
             enabled = 1 if body.get("enabled", True) else 0
             try:
-                with DB_LOCK:
-                    conn = get_db()
-                    if pid:
+                with db_conn() as conn:
+                    if not conn.execute("SELECT 1 FROM managed_nodes WHERE node_id=?", (nid,)).fetchone():
+                        self._send(400, '{"error":"所属 VPS 节点不存在"}')
+                        return
+                    if pid is not None and str(pid).strip() != "":
+                        try:
+                            pid_int = int(pid)
+                        except (TypeError, ValueError):
+                            self._send(400, '{"error":"无效的代理端点 ID"}')
+                            return
+                        old = conn.execute("SELECT * FROM managed_proxies WHERE id=?", (pid_int,)).fetchone()
+                        if not old:
+                            self._send(404, '{"error":"proxy not found"}')
+                            return
                         conn.execute("""
                             UPDATE managed_proxies SET node_id=?, name=?, proto=?, port=?, uri=?, clash_snippet=?, note=?, benchmark_enabled=?, enabled=?
                             WHERE id=?
-                        """, (nid, name, proto, port, uri, snippet, note, bench_en, enabled, int(pid)))
+                        """, (nid, name, proto, port, uri, snippet, note, bench_en, enabled, pid_int))
+                        if old["name"] != name:
+                            conn.execute("DELETE FROM node_benchmarks WHERE proxy_name=?", (name,))
+                            conn.execute(
+                                "UPDATE node_benchmarks SET proxy_name=?, host_node_id=?, proto=?, port=? WHERE proxy_name=?",
+                                (name, nid, proto, port, old["name"]),
+                            )
+                            conn.execute(
+                                "UPDATE node_benchmark_history SET proxy_name=? WHERE proxy_name=?",
+                                (name, old["name"]),
+                            )
                     else:
                         conn.execute("""
                             INSERT INTO managed_proxies(node_id, name, proto, port, uri, clash_snippet, note, benchmark_enabled, enabled)
                             VALUES (?,?,?,?,?,?,?,?,?)
                         """, (nid, name, proto, port, uri, snippet, note, bench_en, enabled))
                     conn.commit()
-                    conn.close()
                 record_audit(nid, "Admin", f"保存代理端点: {name} ({proto})", 0, client_ip, "saved", f"by {auth_info['name']}")
                 self._send(200, json.dumps({"ok": True, "auto_clash": bool(snippet)}, ensure_ascii=False))
             except sqlite3.IntegrityError:
@@ -2159,17 +2384,14 @@ class MonitorHandler(BaseHTTPRequestHandler):
         if path == "/api/admin/proxies/delete":
             body = self._read_json_body() or {}
             pid = int(body.get("id") or 0)
-            with DB_LOCK:
-                conn = get_db()
+            with db_conn() as conn:
                 row = conn.execute("SELECT * FROM managed_proxies WHERE id=?", (pid,)).fetchone()
                 if not row:
-                    conn.close()
                     self._send(404, '{"error":"proxy not found"}')
                     return
                 conn.execute("DELETE FROM managed_proxies WHERE id=?", (pid,))
                 conn.execute("DELETE FROM node_benchmarks WHERE proxy_name=?", (row["name"],))
                 conn.commit()
-                conn.close()
             record_audit(row["node_id"], "Admin", f"删除代理端点: {row['name']}", 0, client_ip, "deleted", f"by {auth_info['name']}")
             self._send(200, '{"ok":true}')
             return
@@ -2201,10 +2423,8 @@ class MonitorHandler(BaseHTTPRequestHandler):
             slim_payload = dict(payload)
             slim_payload.pop("events", None)
 
-            with DB_LOCK:
-                conn = get_db()
+            with db_conn() as conn:
                 if not conn.execute("SELECT 1 FROM managed_nodes WHERE node_id=?", (nid,)).fetchone():
-                    conn.close()
                     self._send(200, '{"ok":true,"ignored":"unmanaged"}')
                     return
 
@@ -2272,7 +2492,6 @@ class MonitorHandler(BaseHTTPRequestHandler):
                     ))
 
                 conn.commit()
-                conn.close()
             self._send(200, '{"ok":true}')
         except Exception as e:
             self._send(400, json.dumps({"error": str(e)}))
@@ -2280,10 +2499,8 @@ class MonitorHandler(BaseHTTPRequestHandler):
     def _handle_ws_ssh(self, qs, auth_info):
         global _ssh_active
         node_id = (qs.get("node") or [""])[0].strip()
-        with DB_LOCK:
-            conn = get_db()
+        with db_conn() as conn:
             row = conn.execute("SELECT * FROM managed_nodes WHERE node_id=? AND enabled=1", (node_id,)).fetchone()
-            conn.close()
         if not row:
             self._send(404, '{"error":"unknown or disabled node"}')
             return

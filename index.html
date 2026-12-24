@@ -9,15 +9,9 @@
 <script>
 (function(){
   try{
-    var sp = new URLSearchParams(location.search);
-    var qsT = sp.get('theme');
-    var qsS = sp.get('style');
-    if(qsT === 'light' || qsT === 'dark') localStorage.setItem('vps_theme', qsT);
-    if(qsS === 'google' || qsS === 'apple') localStorage.setItem('vps_style', qsS);
-    var t = localStorage.getItem('vps_theme') || 'light';
-    var s = localStorage.getItem('vps_style') || 'google';
+    var t = localStorage.getItem('vps_theme');
+    if(!t) t = 'light';
     document.documentElement.setAttribute('data-theme', t);
-    document.documentElement.setAttribute('data-style', s);
   }catch(e){}
 })();
 </script>
@@ -129,171 +123,6 @@
   --scrollbar-thumb:rgba(154,160,166,.35);
   --scrollbar-track:transparent;
 }
-
-/* ================= Apple HIG / macOS Sequoia & Liquid Glass Style ================= */
-[data-style="apple"]{
-  --canvas:#f5f5f7;
-  --sidebar:rgba(245,245,247,.72);
-  --surface:rgba(255,255,255,.78);
-  --surface-tonal:rgba(118,118,128,.09);
-  --surface-hi:rgba(118,118,128,.14);
-  --outline:rgba(0,0,0,.085);
-  --outline-strong:rgba(0,0,0,.16);
-  --text:#1d1d1f;
-  --text-2:#3a3a3c;
-  --muted:#6e6e73;
-  --dim:#86868b;
-
-  --primary:#007aff;
-  --primary-hover:#0066d6;
-  --primary-fg:#ffffff;
-  --primary-bg:rgba(0,122,255,.11);
-  --primary-pill:#007aff;
-  --primary-pill-fg:#ffffff;
-
-  --ok:#248a3d;
-  --ok-bg:rgba(52,199,89,.14);
-  --ok-dot:#34c759;
-  --warn:#b25000;
-  --warn-bg:rgba(255,149,0,.14);
-  --warn-dot:#ff9500;
-  --err:#d70015;
-  --err-bg:rgba(255,59,48,.13);
-  --err-dot:#ff3b30;
-  --pu:#8944ab;
-  --pu-bg:rgba(175,82,222,.13);
-  --in:#3634a3;
-  --in-bg:rgba(88,86,214,.12);
-  --cy:#0071a4;
-  --cy-bg:rgba(50,173,230,.14);
-
-  --em:#248a3d;
-  --am:#b25000;
-  --ro:#d70015;
-
-  --shadow-sm:0 2px 12px rgba(0,0,0,.04),0 1px 2px rgba(0,0,0,.03),inset 0 1px 0 rgba(255,255,255,.92);
-  --shadow-md:0 12px 32px rgba(0,0,0,.08),0 2px 6px rgba(0,0,0,.04),inset 0 1px 0 rgba(255,255,255,.95);
-  --shadow-lg:0 24px 64px rgba(0,0,0,.18),0 4px 16px rgba(0,0,0,.08),inset 0 1px 0 rgba(255,255,255,.85);
-  --code-bg:rgba(118,118,128,.08);
-  --code-fg:#0066cc;
-  --chart-grid:rgba(60,60,67,.12);
-  --chart-text:#6e6e73;
-  --chart-crosshair:rgba(0,122,255,.45);
-  --sans:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Helvetica Neue","PingFang SC","Noto Sans SC",sans-serif;
-  --mono:"SF Mono",ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;
-}
-[data-style="apple"][data-theme="dark"]{
-  --canvas:#000000;
-  --sidebar:rgba(28,28,30,.72);
-  --surface:rgba(28,28,30,.74);
-  --surface-tonal:rgba(118,118,128,.2);
-  --surface-hi:rgba(118,118,128,.28);
-  --outline:rgba(255,255,255,.11);
-  --outline-strong:rgba(255,255,255,.22);
-  --text:#f5f5f7;
-  --text-2:#d1d1d6;
-  --muted:#98989d;
-  --dim:#636366;
-
-  --primary:#0a84ff;
-  --primary-hover:#409cff;
-  --primary-fg:#ffffff;
-  --primary-bg:rgba(10,132,255,.18);
-  --primary-pill:#0a84ff;
-  --primary-pill-fg:#ffffff;
-
-  --ok:#30d158;
-  --ok-bg:rgba(48,209,88,.18);
-  --ok-dot:#30d158;
-  --warn:#ff9f0a;
-  --warn-bg:rgba(255,159,10,.18);
-  --warn-dot:#ff9f0a;
-  --err:#ff453a;
-  --err-bg:rgba(255,69,58,.18);
-  --err-dot:#ff453a;
-  --pu:#bf5af2;
-  --pu-bg:rgba(191,90,242,.18);
-  --in:#5e5ce6;
-  --in-bg:rgba(94,92,230,.2);
-  --cy:#64d2ff;
-  --cy-bg:rgba(100,210,255,.16);
-
-  --em:#30d158;
-  --am:#ff9f0a;
-  --ro:#ff453a;
-
-  --shadow-sm:0 4px 20px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.1);
-  --shadow-md:0 14px 40px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,255,255,.14);
-  --shadow-lg:0 28px 80px rgba(0,0,0,.78),inset 0 1px 0 rgba(255,255,255,.16);
-  --code-bg:rgba(255,255,255,.06);
-  --code-fg:#64d2ff;
-  --chart-grid:rgba(235,235,245,.12);
-  --chart-text:#98989d;
-  --chart-crosshair:rgba(10,132,255,.55);
-}
-[data-style="apple"] body{
-  background:
-    radial-gradient(ellipse 90% 50% at 15% -10%,rgba(0,122,255,.08),transparent 62%),
-    radial-gradient(ellipse 75% 45% at 88% -5%,rgba(175,82,222,.065),transparent 58%),
-    var(--canvas);
-  background-attachment:fixed;
-}
-[data-style="apple"][data-theme="dark"] body{
-  background:
-    radial-gradient(ellipse 85% 50% at 18% -12%,rgba(10,132,255,.18),transparent 60%),
-    radial-gradient(ellipse 70% 45% at 86% -8%,rgba(191,90,242,.14),transparent 58%),
-    radial-gradient(ellipse 60% 40% at 50% 108%,rgba(48,209,88,.08),transparent 60%),
-    #000000;
-  background-attachment:fixed;
-}
-[data-style="apple"] .sync-bar{
-  background:linear-gradient(90deg,#007aff 0%,#5ac8fa 52%,#af52de 100%);
-}
-[data-style="apple"] .sidebar,[data-style="apple"] .hud,[data-style="apple"] .kpi,
-[data-style="apple"] .ncard,[data-style="apple"] .pod,[data-style="apple"] .best-card,
-[data-style="apple"] .tbl-wrap,[data-style="apple"] .sub-card,[data-style="apple"] .imp-card,
-[data-style="apple"] .cbox,[data-style="apple"] .top-box,[data-style="apple"] .act-main,
-[data-style="apple"] .banner,[data-style="apple"] .modal,[data-style="apple"] .adm-modal{
-  backdrop-filter:saturate(180%) blur(26px);
-  -webkit-backdrop-filter:saturate(180%) blur(26px);
-}
-[data-style="apple"] .hud{background:rgba(245,245,247,.72)}
-[data-style="apple"][data-theme="dark"] .hud{background:rgba(18,18,20,.72)}
-[data-style="apple"] .kpi-v,[data-style="apple"] .sec-h h2,[data-style="apple"] .page-crumb-title{font-weight:600;letter-spacing:-.03em}
-[data-style="apple"] .nav-pills a{border-radius:10px;padding:8px 12px}
-[data-style="apple"] .nav-pills a.active{box-shadow:0 2px 8px rgba(0,122,255,.28)}
-[data-style="apple"] .seg{background:var(--surface-tonal);border:1px solid transparent;border-radius:10px;padding:2.5px}
-[data-style="apple"] .seg button{border-radius:7.5px;padding:4.5px 11px}
-[data-style="apple"] .seg button.active{background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.14),0 1px 1px rgba(0,0,0,.06)}
-[data-style="apple"][data-theme="dark"] .seg button.active{background:rgba(99,99,102,.65);color:#ffffff;box-shadow:0 1px 4px rgba(0,0,0,.38)}
-[data-style="apple"] .gbtn,[data-style="apple"] .side-btn,[data-style="apple"] .adm-tab{border-radius:10px}
-[data-style="apple"] .gbtn-em{background:linear-gradient(180deg,color-mix(in srgb,var(--primary) 92%,#fff),var(--primary));box-shadow:0 1px 3px rgba(0,122,255,.28),inset 0 1px 0 rgba(255,255,255,.25)}
-[data-style="apple"] .fctl{border-radius:10px}
-[data-style="apple"] .chip{border-radius:8px;font-weight:600}
-[data-style="apple"] .kpi,[data-style="apple"] .ncard,[data-style="apple"] .pod,[data-style="apple"] .cbox,
-[data-style="apple"] .tbl-wrap,[data-style="apple"] .sub-card,[data-style="apple"] .imp-card,[data-style="apple"] .top-box,[data-style="apple"] .act-main{border-radius:22px}
-[data-style="apple"] .modal,[data-style="apple"] .adm-modal{border-radius:24px}
-[data-style="apple"] .pod.r1::before{height:3px;background:linear-gradient(90deg,#007aff 0%,#5ac8fa 50%,#af52de 100%)}
-[data-style="apple"] .pod.r2::before{background:#5ac8fa}
-[data-style="apple"] .pod.r3::before{background:#34c759}
-[data-style="apple"] .ncard.host::before{height:3px;background:linear-gradient(90deg,#007aff,#5ac8fa)}
-[data-style="apple"] .logo-google{display:none}
-[data-style="google"] .logo-apple, :root:not([data-style="apple"]) .logo-apple{display:none}
-.mac-lights{display:none;align-items:center;gap:6px;margin-right:8px}
-[data-style="apple"] .mac-lights{display:inline-flex}
-.mac-lights span{width:11px;height:11px;border-radius:50%;display:inline-block}
-.mac-lights .ml-r{background:#ff5f56;border:.5px solid rgba(0,0,0,.2)}
-.mac-lights .ml-y{background:#ffbd2e;border:.5px solid rgba(0,0,0,.2)}
-.mac-lights .ml-g{background:#27c93f;border:.5px solid rgba(0,0,0,.2)}
-.style-switch{display:inline-flex;align-items:center;background:var(--surface);border:1px solid var(--outline);border-radius:9999px;padding:2.5px;gap:2px}
-[data-style="apple"] .style-switch{background:var(--surface-tonal);border-color:transparent;border-radius:10px}
-.style-switch button{border:0;background:transparent;color:var(--muted);padding:4.5px 10px;border-radius:9999px;font-family:var(--sans);font-size:11.5px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;transition:background-color .16s var(--ease),color .16s var(--ease),box-shadow .16s var(--ease)}
-[data-style="apple"] .style-switch button{border-radius:7.5px}
-.style-switch button:hover{color:var(--text)}
-.style-switch button.active{background:var(--primary-pill);color:var(--primary-pill-fg)}
-[data-style="apple"] .style-switch button.active{background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.14)}
-[data-style="apple"][data-theme="dark"] .style-switch button.active{background:rgba(99,99,102,.65);color:#ffffff}
-.g-dot4{width:10px;height:10px;border-radius:50%;display:inline-block;flex-shrink:0;background:conic-gradient(#4285f4 0 90deg,#34a853 90deg 180deg,#fbbc04 180deg 270deg,#ea4335 270deg 360deg)}
 
 *,*::before,*::after{box-sizing:border-box}
 input[type="checkbox"]{accent-color:var(--primary);cursor:pointer}
@@ -868,27 +697,16 @@ footer{
     <div class="sidebar-head">
       <div class="brand-lockup">
         <div class="brand-logo" aria-hidden="true">
-          <svg class="logo-google" width="22" height="22" viewBox="0 0 24 24" fill="none">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
             <rect x="3" y="4" width="11" height="11" rx="3.5" fill="#4285F4" fill-opacity="0.92"/>
             <rect x="10" y="9" width="11" height="11" rx="3.5" fill="#34A853" fill-opacity="0.88"/>
             <path d="M10 12.5C10 10.567 11.567 9 13.5 9H14V11.5C14 13.433 12.433 15 10.5 15H10V12.5Z" fill="#FBBC04"/>
             <circle cx="17.5" cy="6.5" r="2.2" fill="#EA4335"/>
           </svg>
-          <svg class="logo-apple" width="21" height="21" viewBox="0 0 24 24" fill="none">
-            <defs>
-              <linearGradient id="appleOrb" x1="3" y1="2" x2="21" y2="22" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#5ac8fa"/>
-                <stop offset="50%" stop-color="#007aff"/>
-                <stop offset="100%" stop-color="#af52de"/>
-              </linearGradient>
-            </defs>
-            <rect x="3" y="3" width="18" height="18" rx="5.5" fill="url(#appleOrb)" fill-opacity="0.16" stroke="url(#appleOrb)" stroke-width="1.7"/>
-            <path d="M8.2 12.5L11 15.2L16.2 9.4" stroke="url(#appleOrb)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
         </div>
         <div class="brand-text">
           <div class="brand-title">VPS Cluster</div>
-          <div class="brand-sub" id="brandSubText">Cloud Operations Console</div>
+          <div class="brand-sub">Cloud Operations Console</div>
         </div>
       </div>
       <span class="chip c-dim" id="roleChip" style="font-size:10.5px">认证中</span>
@@ -949,10 +767,6 @@ footer{
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
         <span>Cloud Shell (WebSSH)</span>
       </button>
-      <button class="side-btn" id="btnStyleSide" type="button">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" fill-opacity=".18"/></svg>
-        <span id="styleLabelSide">切换 Apple 风格</span>
-      </button>
       <button class="side-btn" id="btnThemeSide" type="button">
         <svg id="themeIconSide" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></svg>
         <span id="themeLabelSide">切换深色外观</span>
@@ -978,10 +792,6 @@ footer{
         </div>
 
         <div class="controls">
-          <div class="style-switch" id="styleSwitch" role="group" aria-label="界面设计风格">
-            <button type="button" data-style="google" class="active"><span class="g-dot4" aria-hidden="true"></span>Google</button>
-            <button type="button" data-style="apple"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.33c.67-.81 1.12-1.94 1-3.08-.96.04-2.13.64-2.82 1.45-.61.7-.115 1.85-1 2.96 1.07.08 2.16-.52 2.82-1.33"/></svg>Apple</button>
-          </div>
           <div class="seg" id="rangeSeg" role="group" aria-label="时间范围">
             <button data-r="1h">1H</button>
             <button data-r="24h">24H</button>
@@ -1154,7 +964,7 @@ footer{
         <div class="tbl-wrap" tabindex="0" role="region" aria-label="近 7 天主机状态汇总"><table id="tbl7d"></table></div>
       </section>
 
-      <footer id="footerLine">VPS Cluster Console • Google Material 3 &amp; Apple Liquid Glass Dual Design System (UI v3.3) • Zero-CDN Self-Hosted</footer>
+      <footer id="footerLine">VPS Cluster Console • Material Design 3 (UI v3.2) • Dynamic Node Registry &amp; RBAC • Zero-CDN Self-Hosted</footer>
     </main>
   </div>
 </div>
@@ -1207,7 +1017,6 @@ footer{
   <div class="term-modal" id="termBox">
     <div class="term-hdr">
       <div class="term-tabs" id="termTabs">
-        <span class="mac-lights" aria-hidden="true"><span class="ml-r"></span><span class="ml-y"></span><span class="ml-g"></span></span>
         <span style="font-family:var(--mono);font-size:12px;color:#8ab4f8;font-weight:700;margin-right:4px">&gt;_ Cloud Shell</span>
       </div>
       <div style="display:flex;gap:6px;align-items:center">
@@ -1571,7 +1380,7 @@ function syncNodeCatalog(nodes){
 
     // Rebuild WebSSH terminal tabs dynamically
     const tTabs = document.getElementById('termTabs');
-    tTabs.innerHTML = '<span class="mac-lights" aria-hidden="true"><span class="ml-r"></span><span class="ml-y"></span><span class="ml-g"></span></span><span style="font-family:var(--mono);font-size:12px;color:var(--primary);font-weight:700;margin-right:4px">&gt;_ Terminal</span>' +
+    tTabs.innerHTML = '<span style="font-family:var(--mono);font-size:11.5px;color:var(--cy);font-weight:800;margin-right:4px">&gt;_ SSH://</span>' +
       lastNodes.map(n => `<button class="term-tab ${termNode===n.node_id?'active':''}" data-node="${esc(n.node_id)}" onclick="connectTerm('${esc(n.node_id)}')">${esc(NAMES[n.node_id])}</button>`).join('');
 
     if(!NODE_ORDER.includes(termNode) && NODE_ORDER.length){
@@ -3005,35 +2814,9 @@ setInterval(()=>{
     syncThemeUI();
     if(lastHistory) renderHistory(lastHistory);
   }
-  function syncStyleUI(){
-    const isApple = document.documentElement.getAttribute('data-style') === 'apple';
-    document.querySelectorAll('#styleSwitch button').forEach(b => {
-      b.classList.toggle('active', b.dataset.style === (isApple ? 'apple' : 'google'));
-    });
-    const sideLbl = document.getElementById('styleLabelSide');
-    if(sideLbl) sideLbl.textContent = isApple ? '切换 Google 风格' : '切换 Apple 风格';
-    const subEl = document.getElementById('brandSubText');
-    if(subEl) subEl.textContent = isApple ? 'System Monitor • Liquid Glass' : 'Cloud Operations Console';
-  }
-  function setStyle(next){
-    if(next !== 'apple' && next !== 'google') return;
-    document.documentElement.setAttribute('data-style', next);
-    try{ localStorage.setItem('vps_style', next); }catch(e){}
-    syncStyleUI();
-    if(lastHistory) renderHistory(lastHistory);
-    showToast(next === 'apple' ? '已切换至 Apple Liquid Glass 风格' : '已切换至 Google Material 3 风格');
-  }
   syncThemeUI();
-  syncStyleUI();
   document.getElementById('btnThemeTop')?.addEventListener('click', toggleTheme);
   document.getElementById('btnThemeSide')?.addEventListener('click', toggleTheme);
-  document.querySelectorAll('#styleSwitch button').forEach(b => {
-    b.addEventListener('click', () => setStyle(b.dataset.style));
-  });
-  document.getElementById('btnStyleSide')?.addEventListener('click', () => {
-    const cur = document.documentElement.getAttribute('data-style') === 'apple' ? 'google' : 'apple';
-    setStyle(cur);
-  });
 
   // 2. Responsive mobile Navigation Drawer
   const sb = document.getElementById('sidebar');

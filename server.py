@@ -1823,9 +1823,14 @@ LOGIN_HTML = """<!doctype html>
 <script>
 (function(){
   try{
-    var t = localStorage.getItem('vps_theme');
-    if(!t) t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    var sp = new URLSearchParams(location.search);
+    var qsT = sp.get('theme'), qsS = sp.get('style');
+    if(qsT === 'light' || qsT === 'dark') localStorage.setItem('vps_theme', qsT);
+    if(qsS === 'google' || qsS === 'apple') localStorage.setItem('vps_style', qsS);
+    var t = localStorage.getItem('vps_theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    var s = localStorage.getItem('vps_style') || 'google';
     document.documentElement.setAttribute('data-theme', t);
+    document.documentElement.setAttribute('data-style', s);
   }catch(e){}
 })();
 </script>
@@ -1870,6 +1875,81 @@ LOGIN_HTML = """<!doctype html>
   --blue-fg:#8ab4f8;
   --shadow:0 2px 6px rgba(0,0,0,.32),0 16px 40px rgba(0,0,0,.38);
 }
+[data-style="apple"]{
+  --canvas:#f5f5f7;
+  --surface:rgba(255,255,255,.78);
+  --surface-tonal:rgba(118,118,128,.09);
+  --outline:rgba(0,0,0,.09);
+  --outline-focus:#007aff;
+  --text:#1d1d1f;
+  --text-2:#3a3a3c;
+  --muted:#6e6e73;
+  --primary:#007aff;
+  --primary-hover:#0066d6;
+  --primary-text:#ffffff;
+  --primary-soft:rgba(0,122,255,.15);
+  --amber:#b25000;
+  --amber-bg:rgba(255,149,0,.14);
+  --blue-bg:rgba(0,122,255,.12);
+  --blue-fg:#0066cc;
+  --shadow:0 20px 60px rgba(0,0,0,.08),0 2px 8px rgba(0,0,0,.04),inset 0 1px 0 rgba(255,255,255,.95);
+  --sans:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Helvetica Neue","PingFang SC",sans-serif;
+}
+[data-style="apple"][data-theme="dark"]{
+  --canvas:#000000;
+  --surface:rgba(28,28,30,.76);
+  --surface-tonal:rgba(118,118,128,.2);
+  --outline:rgba(255,255,255,.12);
+  --outline-focus:#0a84ff;
+  --text:#f5f5f7;
+  --text-2:#d1d1d6;
+  --muted:#98989d;
+  --primary:#0a84ff;
+  --primary-hover:#409cff;
+  --primary-text:#ffffff;
+  --primary-soft:rgba(10,132,255,.22);
+  --amber:#ff9f0a;
+  --amber-bg:rgba(255,159,10,.18);
+  --blue-bg:rgba(10,132,255,.18);
+  --blue-fg:#64d2ff;
+  --shadow:0 24px 72px rgba(0,0,0,.72),inset 0 1px 0 rgba(255,255,255,.14);
+}
+[data-style="apple"] body{
+  background:
+    radial-gradient(ellipse 80% 50% at 20% 0%,rgba(0,122,255,.12),transparent 62%),
+    radial-gradient(ellipse 70% 50% at 85% 100%,rgba(175,82,222,.1),transparent 60%),
+    var(--canvas);
+}
+[data-style="apple"][data-theme="dark"] body{
+  background:
+    radial-gradient(ellipse 80% 50% at 20% 0%,rgba(10,132,255,.22),transparent 60%),
+    radial-gradient(ellipse 70% 50% at 85% 100%,rgba(191,90,242,.18),transparent 60%),
+    #000000;
+}
+[data-style="apple"] .card{
+  backdrop-filter:saturate(180%) blur(32px);
+  -webkit-backdrop-filter:saturate(180%) blur(32px);
+  border-radius:26px;
+}
+[data-style="apple"] .card::before{
+  height:3px;
+  background:linear-gradient(90deg,#007aff 0%,#5ac8fa 50%,#af52de 100%);
+}
+[data-style="apple"] .btn-primary{border-radius:12px;background:linear-gradient(180deg,color-mix(in srgb,var(--primary) 92%,#fff),var(--primary))}
+[data-style="apple"] h1{font-weight:600;letter-spacing:-.03em}
+[data-style="apple"] .logo-g{display:none}
+:root:not([data-style="apple"]) .logo-a{display:none}
+.top-tools{position:fixed;top:18px;right:18px;z-index:10;display:flex;align-items:center;gap:8px}
+.style-seg{
+  display:inline-flex;padding:3px;border-radius:9999px;background:var(--surface);border:1px solid var(--outline);
+  box-shadow:0 1px 4px rgba(0,0,0,.08);backdrop-filter:blur(16px);
+}
+.style-seg button{
+  border:0;background:transparent;color:var(--muted);padding:5px 11px;border-radius:9999px;
+  font-family:var(--sans);font-size:12px;font-weight:600;cursor:pointer;
+}
+.style-seg button.active{background:var(--primary);color:var(--primary-text)}
+.top-tools .theme-fab{position:static!important}
 *,*::before,*::after{box-sizing:border-box}
 html,body{
   margin:0;min-height:100dvh;background:var(--canvas);color:var(--text);
@@ -1977,18 +2057,29 @@ input:focus{border-color:var(--outline-focus);box-shadow:0 0 0 3px var(--primary
 </style>
 </head>
 <body>
-<button class="theme-fab" id="themeToggle" type="button" aria-label="切换浅色/深色主题" title="切换浅色 / 深色主题">
-  <svg id="themeIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></svg>
-</button>
+<div class="top-tools">
+  <div class="style-seg" id="styleSeg">
+    <button type="button" data-s="google" class="active">Google</button>
+    <button type="button" data-s="apple">Apple</button>
+  </div>
+  <button class="theme-fab" id="themeToggle" type="button" aria-label="切换浅色/深色主题" title="切换浅色 / 深色主题">
+    <svg id="themeIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></svg>
+  </button>
+</div>
 
 <form class="card" method="GET" action="/">
   <div class="brand-row">
     <div class="g-mark" aria-hidden="true">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+      <svg class="logo-g" width="24" height="24" viewBox="0 0 24 24" fill="none">
         <rect x="3" y="4" width="11" height="11" rx="3.5" fill="#4285F4" fill-opacity="0.9"/>
         <rect x="10" y="9" width="11" height="11" rx="3.5" fill="#34A853" fill-opacity="0.88"/>
         <path d="M10 12.5C10 10.567 11.567 9 13.5 9H14V11.5C14 13.433 12.433 15 10.5 15H10V12.5Z" fill="#FBBC04"/>
         <circle cx="17.5" cy="6.5" r="2.2" fill="#EA4335"/>
+      </svg>
+      <svg class="logo-a" width="22" height="22" viewBox="0 0 24 24" fill="none">
+        <defs><linearGradient id="la" x1="3" y1="2" x2="21" y2="22" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#5ac8fa"/><stop offset="50%" stop-color="#007aff"/><stop offset="100%" stop-color="#af52de"/></linearGradient></defs>
+        <rect x="3" y="3" width="18" height="18" rx="5.5" fill="url(#la)" fill-opacity="0.16" stroke="url(#la)" stroke-width="1.7"/>
+        <path d="M8.2 12.5L11 15.2L16.2 9.4" stroke="url(#la)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
     </div>
     <div class="brand-name"><strong>VPS Cluster</strong> Console</div>
@@ -2036,7 +2127,7 @@ input:focus{border-color:var(--outline-focus);box-shadow:0 0 0 3px var(--primary
 <div class="foot">
   <span>VPS Cluster Operations Console</span>
   <span>•</span>
-  <span>Material 3 • v3.2</span>
+  <span>Google M3 &amp; Apple Liquid Glass • v3.3</span>
 </div>
 
 <script>
@@ -2062,6 +2153,18 @@ input:focus{border-color:var(--outline-focus);box-shadow:0 0 0 3px var(--primary
     document.documentElement.setAttribute('data-theme', next);
     try{ localStorage.setItem('vps_theme', next); }catch(e){}
     syncIcon();
+  });
+  const syncStyle = () => {
+    const cur = document.documentElement.getAttribute('data-style') === 'apple' ? 'apple' : 'google';
+    document.querySelectorAll('#styleSeg button').forEach(b => b.classList.toggle('active', b.dataset.s === cur));
+  };
+  syncStyle();
+  document.querySelectorAll('#styleSeg button').forEach(b => {
+    b.addEventListener('click', () => {
+      document.documentElement.setAttribute('data-style', b.dataset.s);
+      try{ localStorage.setItem('vps_style', b.dataset.s); }catch(e){}
+      syncStyle();
+    });
   });
 })();
 </script>
@@ -2177,9 +2280,17 @@ class MonitorHandler(BaseHTTPRequestHandler):
             return
 
         if from_query and path == "/":
+            keep = []
+            st = (qs.get("style") or [""])[0]
+            th = (qs.get("theme") or [""])[0]
+            if st in ("google", "apple"):
+                keep.append(f"style={st}")
+            if th in ("light", "dark"):
+                keep.append(f"theme={th}")
+            loc = "/?" + "&".join(keep) if keep else "/"
             self.send_response(302)
             self.send_header("Set-Cookie", f"vps_mon_session={auth_info['token']}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax")
-            self.send_header("Location", "/")
+            self.send_header("Location", loc)
             self.send_header("Content-Length", "0")
             self.end_headers()
             return

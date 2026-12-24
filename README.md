@@ -1,7 +1,7 @@
-# VPS Cluster Console — Google Material 3 轻量 VPS 运维、WebSSH 与代理节点监控中心
+# VPS Cluster Console — Google Material 3 & Apple Liquid Glass 双风格 VPS 运维监控中心
 
 <p align="center">
-  <img src="https://img.shields.io/badge/UI-Google%20Material%203%20%7C%20Light%20%26%20Dark-1a73e8?style=flat-square&logo=materialdesign&logoColor=white" alt="Google Material 3">
+  <img src="https://img.shields.io/badge/UI-Google%20M3%20%2B%20Apple%20Liquid%20Glass-007aff?style=flat-square" alt="Google M3 & Apple Liquid Glass">
   <img src="https://img.shields.io/badge/Python-3.6%2B%20Stdlib%20Only-34a853?style=flat-square&logo=python&logoColor=white" alt="Python Stdlib">
   <img src="https://img.shields.io/badge/Frontend-Zero%20CDN%20%7C%20xterm.js-4285f4?style=flat-square" alt="Zero CDN">
   <img src="https://img.shields.io/badge/Database-SQLite3%20WAL-9334e6?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite3">
@@ -9,18 +9,32 @@
   <img src="https://img.shields.io/badge/License-MIT-34a853?style=flat-square" alt="MIT License">
 </p>
 
-> **Google Material Design 3 现代双主题（浅色 / 深色一键切换） · 零第三方 Python 依赖 · 零外部 CDN · 常驻内存 ~30 MB · 单文件纯标准库 + SQLite3 · 10 秒开箱即用**
+> **Google Material 3 × Apple HIG Liquid Glass 双设计系统（4 套主题一键秒切，支持 `?style=apple&theme=dark` 直达） · 零第三方 Python 依赖 · 零外部 CDN · 常驻内存 ~30 MB · 10 秒开箱即用**
 
-一个采用 **Google Cloud Console × Google AI Studio × Material Design 3** 设计语言打造的个人多云 VPS 与自建代理集群运维控制台（完整设计规范见 [`DESIGN.md`](DESIGN.md)）：支持 **5 秒实时遥测**、**Cloud Shell 风格交互式 WebSSH 终端**、**动态增删 VPS 与一键接入脚本**、**六大常用网站出站实测与 AI 解锁检测**、**全代理节点真通道实测排行榜**、**动态 Clash/Base64 订阅中心**，以及 **RBAC 分级令牌权限管理（超级管理员 / 普通只读令牌）**。
+一个同时内置 **Google Cloud / Material Design 3** 与 **Apple macOS Sequoia / Liquid Glass** 双设计语言的个人多云 VPS 与代理集群运维控制台（设计规范见 [`DESIGN.md`](DESIGN.md)）：支持 **5 秒实时遥测**、**WebSSH 终端**、**动态增删 VPS 与一键接入脚本**、**六大常用网站出站实测与 AI 解锁检测**、**全代理节点真通道实测排行榜**、**动态 Clash/Base64 订阅中心**，以及 **RBAC 分级令牌权限管理（超级管理员 / 普通只读令牌）**。
 
 <p align="center">
   <img src="docs/screenshots/01-dashboard-overview.png" alt="VPS Cluster Console — Google Material 3 浅色主面板总览" width="100%">
 </p>
 
 <details>
-<summary><b>🌙 点击展开查看 Google Gemini 风格深色模式（一键无缝切换，Canvas 图表自适应重绘）</b></summary>
+<summary><b>🍎 点击展开查看 Apple Liquid Glass 风格（浅色 &amp; 深空黑毛玻璃一键切换）与 Google 深色模式</b></summary>
+<br>
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <b> Apple Liquid Glass 浅色</b><br><br>
+      <img src="docs/screenshots/09-apple-light.png" alt="Apple Liquid Glass 浅色模式">
+    </td>
+    <td width="50%" align="center">
+      <b> Apple Liquid Glass 深空黑</b><br><br>
+      <img src="docs/screenshots/10-apple-dark.png" alt="Apple Liquid Glass 深色模式">
+    </td>
+  </tr>
+</table>
 <br>
 <p align="center">
+  <b>🌙 Google Gemini 风格深色模式</b><br><br>
   <img src="docs/screenshots/08-dark-mode.png" alt="VPS Cluster Console — Google Material 3 深色模式" width="100%">
 </p>
 </details>

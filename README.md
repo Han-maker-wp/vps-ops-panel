@@ -1,21 +1,29 @@
-# OPS://VPS-CLUSTER — 极客风轻量 VPS 运维、WebSSH 与代理节点监控中心
+# VPS Cluster Console — Google Material 3 轻量 VPS 运维、WebSSH 与代理节点监控中心
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Python-3.6%2B%20Stdlib%20Only-10b981?style=flat-square&logo=python&logoColor=white" alt="Python Stdlib">
-  <img src="https://img.shields.io/badge/Frontend-Zero%20CDN%20%7C%20xterm.js-22d3ee?style=flat-square" alt="Zero CDN">
-  <img src="https://img.shields.io/badge/Database-SQLite3%20WAL-6366f1?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite3">
-  <img src="https://img.shields.io/badge/Memory-~30MB%20Panel%20%7C%20~12MB%20Agent-f59e0b?style=flat-square" alt="Lightweight">
-  <img src="https://img.shields.io/badge/Deploy-Docker%20%7C%20Linux%20%7C%20macOS%20%7C%20Win-c084fc?style=flat-square" alt="Cross Platform">
-  <img src="https://img.shields.io/badge/License-MIT-34d399?style=flat-square" alt="MIT License">
+  <img src="https://img.shields.io/badge/UI-Google%20Material%203%20%7C%20Light%20%26%20Dark-1a73e8?style=flat-square&logo=materialdesign&logoColor=white" alt="Google Material 3">
+  <img src="https://img.shields.io/badge/Python-3.6%2B%20Stdlib%20Only-34a853?style=flat-square&logo=python&logoColor=white" alt="Python Stdlib">
+  <img src="https://img.shields.io/badge/Frontend-Zero%20CDN%20%7C%20xterm.js-4285f4?style=flat-square" alt="Zero CDN">
+  <img src="https://img.shields.io/badge/Database-SQLite3%20WAL-9334e6?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite3">
+  <img src="https://img.shields.io/badge/Memory-~30MB%20Panel%20%7C%20~12MB%20Agent-fbbc04?style=flat-square" alt="Lightweight">
+  <img src="https://img.shields.io/badge/License-MIT-34a853?style=flat-square" alt="MIT License">
 </p>
 
-> **零第三方 Python 依赖 · 零外部 CDN · 常驻内存 ~30 MB · 单文件纯标准库 + SQLite3 · 10 秒开箱即用**
+> **Google Material Design 3 现代双主题（浅色 / 深色一键切换） · 零第三方 Python 依赖 · 零外部 CDN · 常驻内存 ~30 MB · 单文件纯标准库 + SQLite3 · 10 秒开箱即用**
 
-一个面向个人多台 VPS 与自建代理集群的极客风自托管运维面板：支持 **5 秒实时遥测**、**网页交互式 WebSSH 终端**、**动态增删 VPS 与一键接入脚本**、**六大常用网站出站实测与 AI 解锁检测**、**全代理节点真通道实测排行榜**、**动态 Clash/Base64 订阅中心**，以及 **RBAC 分级令牌权限管理（超级管理员 / 普通只读令牌）**。
+一个采用 **Google Cloud Console × Google AI Studio × Material Design 3** 设计语言打造的个人多云 VPS 与自建代理集群运维控制台（完整设计规范见 [`DESIGN.md`](DESIGN.md)）：支持 **5 秒实时遥测**、**Cloud Shell 风格交互式 WebSSH 终端**、**动态增删 VPS 与一键接入脚本**、**六大常用网站出站实测与 AI 解锁检测**、**全代理节点真通道实测排行榜**、**动态 Clash/Base64 订阅中心**，以及 **RBAC 分级令牌权限管理（超级管理员 / 普通只读令牌）**。
 
 <p align="center">
-  <img src="docs/screenshots/01-dashboard-overview.png" alt="OPS://VPS-CLUSTER 主面板总览" width="100%">
+  <img src="docs/screenshots/01-dashboard-overview.png" alt="VPS Cluster Console — Google Material 3 浅色主面板总览" width="100%">
 </p>
+
+<details>
+<summary><b>🌙 点击展开查看 Google Gemini 风格深色模式（一键无缝切换，Canvas 图表自适应重绘）</b></summary>
+<br>
+<p align="center">
+  <img src="docs/screenshots/08-dark-mode.png" alt="VPS Cluster Console — Google Material 3 深色模式" width="100%">
+</p>
+</details>
 
 ---
 

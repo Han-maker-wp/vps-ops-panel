@@ -1814,30 +1814,259 @@ def _ws_send(sock, data, opcode=0x2):
 
 
 LOGIN_HTML = """<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OPS://VPS-CLUSTER AUTH</title>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>登录 — VPS Cluster 控制台</title>
+<script>
+(function(){
+  try{
+    var t = localStorage.getItem('vps_theme');
+    if(!t) t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', t);
+  }catch(e){}
+})();
+</script>
 <style>
-body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#05080f;
-background-image:radial-gradient(rgba(34,211,238,.09) 1px,transparent 1px);background-size:24px 24px;
-color:#e2e8f0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-.card{background:rgba(9,14,26,.94);border:1px solid #1e3a5f;border-radius:12px;padding:28px 24px;width:370px;max-width:calc(100vw - 24px);box-sizing:border-box;box-shadow:0 0 40px rgba(6,182,212,.14)}
-.tag{font-size:11px;color:#22d3ee;letter-spacing:1.2px;margin-bottom:8px}
-h1{font-size:18px;margin:0 0 8px;color:#f8fafc}
-p{font-size:12px;color:#94a3b8;margin:0 0 18px;line-height:1.5}
-input{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:8px;border:1px solid #263b59;background:#03060d;color:#34d399;margin-bottom:14px;font-size:13px;font-family:inherit;outline:none}
-input:focus{border-color:#22d3ee;box-shadow:0 0 0 2px rgba(34,211,238,.2)}
-button{width:100%;padding:11px;border:1px solid rgba(16,185,129,.5);border-radius:8px;background:rgba(16,185,129,.16);color:#34d399;font-weight:700;cursor:pointer;font-size:13px;font-family:inherit;letter-spacing:.8px}
-button:hover{background:rgba(16,185,129,.28)}
-.hint{margin-top:14px;font-size:11px;color:#64748b;border-top:1px dashed #1e293b;padding-top:10px}
-</style></head><body>
+:root{
+  --canvas:#f0f4f9;
+  --surface:#ffffff;
+  --surface-tonal:#f8fafd;
+  --outline:#dde3ea;
+  --outline-focus:#1a73e8;
+  --text:#1f1f1f;
+  --text-2:#444746;
+  --muted:#5f6368;
+  --primary:#1a73e8;
+  --primary-hover:#1557b0;
+  --primary-text:#ffffff;
+  --primary-soft:#e8f0fe;
+  --amber:#b06000;
+  --amber-bg:#fef7e0;
+  --blue-bg:#e8f0fe;
+  --blue-fg:#1967d2;
+  --shadow:0 1px 3px rgba(60,64,67,.08),0 8px 28px rgba(60,64,67,.08);
+  --sans:"Google Sans","Google Sans Text","Product Sans",Inter,Roboto,system-ui,-apple-system,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;
+  --mono:"JetBrains Mono","Roboto Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+[data-theme="dark"]{
+  --canvas:#131314;
+  --surface:#1e1f20;
+  --surface-tonal:#282a2c;
+  --outline:#3c4043;
+  --outline-focus:#8ab4f8;
+  --text:#e3e3e3;
+  --text-2:#c4c7c5;
+  --muted:#9aa0a6;
+  --primary:#8ab4f8;
+  --primary-hover:#aecbfa;
+  --primary-text:#062e6f;
+  --primary-soft:rgba(138,180,248,.14);
+  --amber:#fdd663;
+  --amber-bg:rgba(253,214,99,.14);
+  --blue-bg:rgba(138,180,248,.14);
+  --blue-fg:#8ab4f8;
+  --shadow:0 2px 6px rgba(0,0,0,.32),0 16px 40px rgba(0,0,0,.38);
+}
+*,*::before,*::after{box-sizing:border-box}
+html,body{
+  margin:0;min-height:100dvh;background:var(--canvas);color:var(--text);
+  font-family:var(--sans);-webkit-font-smoothing:antialiased;overflow-x:clip;
+  transition:background-color .22s ease,color .22s ease;
+}
+body{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:24px 16px;position:relative;
+}
+.theme-fab{
+  position:fixed;top:18px;right:18px;z-index:10;
+  width:40px;height:40px;border-radius:9999px;border:1px solid var(--outline);
+  background:var(--surface);color:var(--text-2);cursor:pointer;
+  display:grid;place-items:center;box-shadow:0 1px 4px rgba(0,0,0,.08);
+  transition:background-color .18s ease,border-color .18s ease,transform .15s ease;
+}
+.theme-fab:hover{background:var(--surface-tonal);border-color:var(--outline-focus);color:var(--primary)}
+.theme-fab:active{transform:scale(.95)}
+
+.card{
+  position:relative;overflow:hidden;
+  width:min(448px,calc(100vw - 32px));
+  background:var(--surface);
+  border:1px solid var(--outline);
+  border-radius:28px;
+  padding:38px 36px 32px;
+  box-shadow:var(--shadow);
+}
+.card::before{
+  content:"";position:absolute;top:0;left:0;right:0;height:4px;
+  background:linear-gradient(90deg,#4285f4 0%,#9b72cb 32%,#ea4335 58%,#fbbc04 78%,#34a853 100%);
+}
+.brand-row{display:flex;align-items:center;gap:12px;margin-bottom:22px}
+.g-mark{
+  width:42px;height:42px;border-radius:14px;background:var(--surface-tonal);
+  border:1px solid var(--outline);display:grid;place-items:center;flex-shrink:0;
+}
+.brand-name{font-size:15px;font-weight:500;color:var(--text-2);letter-spacing:-.01em}
+.brand-name strong{color:var(--text);font-weight:600}
+
+h1{margin:0 0 8px;font-size:26px;font-weight:500;letter-spacing:-.02em;color:var(--text)}
+.subtitle{margin:0 0 24px;font-size:14px;color:var(--muted);line-height:1.5}
+
+.field-wrap{position:relative;margin-bottom:18px}
+.field-label{
+  display:flex;justify-content:space-between;align-items:center;
+  font-size:12.5px;font-weight:500;color:var(--text-2);margin-bottom:8px;
+}
+.field-badge{
+  font-size:11px;font-weight:500;padding:2px 9px;border-radius:9999px;
+  background:var(--blue-bg);color:var(--blue-fg);
+}
+.input-box{position:relative}
+input[type="password"],input[type="text"]{
+  width:100%;height:50px;padding:0 46px 0 16px;
+  border-radius:14px;border:1.5px solid var(--outline);
+  background:var(--surface);color:var(--text);
+  font-family:var(--mono);font-size:14px;outline:none;
+  transition:border-color .16s ease,box-shadow .16s ease,background-color .16s ease;
+}
+input::placeholder{color:var(--muted);font-family:var(--sans)}
+input:hover{border-color:var(--muted)}
+input:focus{border-color:var(--outline-focus);box-shadow:0 0 0 3px var(--primary-soft)}
+.eye-btn{
+  position:absolute;right:8px;top:50%;transform:translateY(-50%);
+  width:36px;height:36px;border:0;border-radius:9999px;background:transparent;
+  color:var(--muted);cursor:pointer;display:grid;place-items:center;
+  transition:background-color .15s ease,color .15s ease;
+}
+.eye-btn:hover{background:var(--surface-tonal);color:var(--text)}
+
+.roles{
+  display:grid;gap:8px;margin-bottom:24px;padding:14px 16px;
+  border-radius:16px;background:var(--surface-tonal);
+  font-size:12.5px;color:var(--text-2);line-height:1.5;
+}
+.role-item{display:flex;align-items:flex-start;gap:9px}
+.role-pill{font-size:11px;font-weight:600;padding:2px 8px;border-radius:9999px;flex-shrink:0;margin-top:1px}
+.role-pill.adm{background:var(--amber-bg);color:var(--amber)}
+.role-pill.view{background:var(--blue-bg);color:var(--blue-fg)}
+
+.actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.meta-note{font-size:12px;color:var(--muted);line-height:1.45}
+.btn-primary{
+  height:44px;padding:0 24px;border-radius:9999px;border:0;
+  background:var(--primary);color:var(--primary-text);
+  font-family:var(--sans);font-size:14px;font-weight:500;cursor:pointer;
+  display:inline-flex;align-items:center;gap:8px;flex-shrink:0;
+  transition:background-color .16s ease,box-shadow .16s ease,transform .14s ease;
+}
+.btn-primary:hover{background:var(--primary-hover);box-shadow:0 2px 8px rgba(26,115,232,.32)}
+.btn-primary:active{transform:scale(.98)}
+
+.foot{
+  margin-top:20px;font-size:12px;color:var(--muted);
+  display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:center;
+}
+@media(max-width:480px){
+  .card{padding:28px 22px 24px;border-radius:24px}
+  .actions{flex-direction:column-reverse;align-items:stretch}
+  .btn-primary{justify-content:center}
+  .meta-note{text-align:center}
+}
+</style>
+</head>
+<body>
+<button class="theme-fab" id="themeToggle" type="button" aria-label="切换浅色/深色主题" title="切换浅色 / 深色主题">
+  <svg id="themeIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></svg>
+</button>
+
 <form class="card" method="GET" action="/">
-<div class="tag">SYS://RBAC_AUTH_REQUIRED</div>
-<h1>OPS://VPS-CLUSTER</h1>
-<p>&gt; 输入访问令牌登录监控中心<br>&gt; 超级管理员：全功能 + WebSSH + 节点/令牌管理<br>&gt; 普通令牌：只读面板 + 节点订阅导入</p>
-<input type="password" name="token" placeholder="ACCESS_TOKEN..." required autofocus>
-<button type="submit">[ AUTHENTICATE ]</button>
-<div class="hint">首次部署请查看启动日志中的 Root 令牌；若原令牌已被停用或删除，请联系管理员重新签发。</div>
-</form></body></html>"""
+  <div class="brand-row">
+    <div class="g-mark" aria-hidden="true">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+        <rect x="3" y="4" width="11" height="11" rx="3.5" fill="#4285F4" fill-opacity="0.9"/>
+        <rect x="10" y="9" width="11" height="11" rx="3.5" fill="#34A853" fill-opacity="0.88"/>
+        <path d="M10 12.5C10 10.567 11.567 9 13.5 9H14V11.5C14 13.433 12.433 15 10.5 15H10V12.5Z" fill="#FBBC04"/>
+        <circle cx="17.5" cy="6.5" r="2.2" fill="#EA4335"/>
+      </svg>
+    </div>
+    <div class="brand-name"><strong>VPS Cluster</strong> Console</div>
+  </div>
+
+  <h1>使用令牌登录</h1>
+  <p class="subtitle">前往多云节点监控、代理真通道测速与运维控制台</p>
+
+  <div class="field-wrap">
+    <label class="field-label" for="tokenInput">
+      <span>访问令牌</span>
+      <span class="field-badge">RBAC 会话认证</span>
+    </label>
+    <div class="input-box">
+      <input id="tokenInput" type="password" name="token" placeholder="输入您的访问令牌" autocomplete="current-password" required autofocus>
+      <button type="button" class="eye-btn" id="toggleVis" aria-label="显示或隐藏令牌" title="显示 / 隐藏">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/>
+          <circle cx="12" cy="12" r="3"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="roles">
+    <div class="role-item">
+      <span class="role-pill adm">超级管理员</span>
+      <span>全量监控、WebSSH 终端、VPS 节点与令牌权限管理</span>
+    </div>
+    <div class="role-item">
+      <span class="role-pill view">普通令牌</span>
+      <span>只读监控大盘、测速排行与个人专属订阅导入</span>
+    </div>
+  </div>
+
+  <div class="actions">
+    <span class="meta-note">首次部署请查看启动日志中的 Root 令牌；若令牌已停用，请联系管理员重新签发</span>
+    <button class="btn-primary" type="submit">
+      <span>继续</span>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+    </button>
+  </div>
+</form>
+
+<div class="foot">
+  <span>VPS Cluster Operations Console</span>
+  <span>•</span>
+  <span>Material 3 • v3.2</span>
+</div>
+
+<script>
+(function(){
+  const inp = document.getElementById('tokenInput');
+  const eye = document.getElementById('toggleVis');
+  eye.addEventListener('click', () => {
+    const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    eye.style.color = show ? 'var(--primary)' : '';
+    inp.focus();
+  });
+  const icon = document.getElementById('themeIcon');
+  const syncIcon = () => {
+    const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    icon.innerHTML = dark
+      ? '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/>'
+      : '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+  };
+  syncIcon();
+  document.getElementById('themeToggle').addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    try{ localStorage.setItem('vps_theme', next); }catch(e){}
+    syncIcon();
+  });
+})();
+</script>
+</body>
+</html>"""
 
 QR_FALLBACK_SVG = """<svg xmlns="http://www.w3.org/2000/svg" width="220" height="220" viewBox="0 0 220 220">
 <rect width="220" height="220" fill="#ffffff"/>
